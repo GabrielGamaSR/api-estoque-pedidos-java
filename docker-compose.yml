@@ -1,0 +1,21 @@
+# PostgreSQL local para testar o perfil "postgres" (opcional).
+# Uso:
+#   docker compose up -d
+#   DB_URL=jdbc:postgresql://localhost:5432/estoque DB_USERNAME=estoque DB_PASSWORD=estoque \
+#     ./mvnw spring-boot:run -Dspring-boot.run.profiles=postgres
+# As credenciais abaixo são só para desenvolvimento local.
+services:
+  postgres:
+    image: postgres:16
+    container_name: estoque-postgres
+    environment:
+      POSTGRES_DB: estoque
+      POSTGRES_USER: estoque
+      POSTGRES_PASSWORD: estoque
+    ports:
+      - "5432:5432"
+    volumes:
+      - estoque-pgdata:/var/lib/postgresql/data
+
+volumes:
+  estoque-pgdata:
