@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estoque &amp; Pedidos — API Java/Spring Boot</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f4f6f5; color: #1c2420; }
+  header { background: linear-gradient(120deg, #14532d, #16a34a); color: #fff; padding: 28px 20px; }
+  header h1 { margin: 0 0 6px; font-size: 1.7rem; }
+  header p { margin: 0; opacity: .92; }
+  .badges { margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge { border: 1px solid rgba(255,255,255,.55); border-radius: 999px; padding: 4px 12px; font-size: .82rem; }
+  main { max-width: 1080px; margin: 0 auto; padding: 22px 16px 48px; display: grid; grid-template-columns: 1fr 340px; gap: 22px; align-items: start; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  h2 { margin: 4px 0 14px; font-size: 1.15rem; }
+  .busca { width: 100%; padding: 11px 14px; border: 1px solid #cbd5d1; border-radius: 10px; font-size: 1rem; margin-bottom: 16px; }
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; }
+  .card { background: #fff; border: 1px solid #e2e8e5; border-radius: 14px; padding: 16px; }
+  .card .categoria { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: #6b7a72; }
+  .card h3 { margin: 6px 0 4px; font-size: 1rem; }
+  .preco { color: #15803d; font-weight: 700; font-size: 1.15rem; }
+  .estoque { color: #6b7a72; font-size: .85rem; margin: 2px 0 12px; }
+  .linha { display: flex; gap: 8px; align-items: center; }
+  .linha input { width: 64px; padding: 8px; border: 1px solid #cbd5d1; border-radius: 8px; }
+  button { background: #16a34a; color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+  button:hover { background: #15803d; }
+  button:disabled { background: #a7b8ae; cursor: not-allowed; }
+  aside { background: #fff; border: 1px solid #e2e8e5; border-radius: 14px; padding: 18px; position: sticky; top: 16px; }
+  aside ul { list-style: none; margin: 0 0 12px; padding: 0; }
+  aside li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px solid #eef2f0; font-size: .92rem; }
+  .total { display: flex; justify-content: space-between; font-weight: 700; margin: 10px 0 14px; }
+  #fechar { width: 100%; padding: 12px; }
+  #mensagem { margin-top: 12px; font-size: .92rem; }
+  #mensagem.ok { color: #15803d; }
+  #mensagem.erro { color: #b91c1c; }
+  .vazio { color: #6b7a72; font-size: .92rem; }
+  footer { text-align: center; color: #6b7a72; font-size: .85rem; padding: 0 16px 28px; }
+  code { background: #e8efec; padding: 1px 6px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Estoque &amp; Pedidos</h1>
+  <p>API REST em Java 21 + Spring Boot: produtos, estoque e pedidos com total calculado no servidor.</p>
+  <div class="badges">
+    <span class="badge">Spring Web</span>
+    <span class="badge">Spring Data JPA</span>
+    <span class="badge">Bean Validation</span>
+    <span class="badge">H2 / PostgreSQL</span>
+  </div>
+</header>
+<main>
+  <section>
+    <h2>Produtos</h2>
+    <input class="busca" id="busca" type="search" placeholder="Buscar produto pelo nome...">
+    <div class="grade" id="grade"><p class="vazio">Carregando produtos...</p></div>
+  </section>
+  <aside>
+    <h2>Seu pedido</h2>
+    <ul id="itens"><li class="vazio">Nenhum item ainda. Adicione produtos ao lado.</li></ul>
+    <div class="total"><span>Total</span><span id="total">R$ 0,00</span></div>
+    <button id="fechar" disabled>Fechar pedido</button>
+    <p id="mensagem"></p>
+  </aside>
+</main>
+<footer>Endpoints em <code>/api/produtos</code> e <code>/api/pedidos</code> · saúde em <code>/actuator/health</code></footer>
+<script>
+  const grade = document.getElementById('grade');
+  const listaItens = document.getElementById('itens');
+  const totalEl = document.getElementById('total');
+  const fechar = document.getElementById('fechar');
+  const mensagem = document.getElementById('mensagem');
+  const carrinho = new Map();
+  const real = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  async function carregarProdutos(busca = '') {
+    const params = new URLSearchParams({ size: 50 });
+    if (busca) params.set('busca', busca);
+    const resposta = await fetch('/api/produtos?' + params);
+    const pagina = await resposta.json();
+    grade.innerHTML = '';
+    if (!pagina.content.length) {
+      grade.innerHTML = '<p class="vazio">Nenhum produto encontrado.</p>';
+      return;
+    }
+    for (const p of pagina.content) {
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="categoria">${p.categoria}</div>
+        <h3>${p.nome}</h3>
+        <div class="preco">${real(p.preco)}</div>
+        <p class="estoque">${p.estoque} em estoque</p>
+        <div class="linha">
+          <input type="number" min="1" max="${p.estoque}" value="1" aria-label="Quantidade">
+          <button ${p.estoque === 0 ? 'disabled' : ''}>Adicionar</button>
+        </div>`;
+      card.querySelector('button').addEventListener('click', () => {
+        const qtd = Math.max(1, Number(card.querySelector('input').value) || 1);
+        const atual = carrinho.get(p.id) || { produto: p, quantidade: 0 };
+        atual.quantidade += qtd;
+        carrinho.set(p.id, atual);
+        renderCarrinho();
+      });
+      grade.appendChild(card);
+    }
+  }
+
+  function renderCarrinho() {
+    listaItens.innerHTML = '';
+    let total = 0;
+    if (!carrinho.size) {
+      listaItens.innerHTML = '<li class="vazio">Nenhum item ainda. Adicione produtos ao lado.</li>';
+    }
+    for (const { produto, quantidade } of carrinho.values()) {
+      total += produto.preco * quantidade;
+      const li = document.createElement('li');
+      li.innerHTML = `<span>${quantidade}× ${produto.nome}</span><span>${real(produto.preco * quantidade)}</span>`;
+      listaItens.appendChild(li);
+    }
+    totalEl.textContent = real(total);
+    fechar.disabled = carrinho.size === 0;
+  }
+
+  fechar.addEventListener('click', async () => {
+    mensagem.textContent = '';
+    mensagem.className = '';
+    const itens = [...carrinho.entries()].map(([produtoId, v]) => ({ produtoId, quantidade: v.quantidade }));
+    const resposta = await fetch('/api/pedidos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itens })
+    });
+    const corpo = await resposta.json();
+    if (resposta.ok) {
+      mensagem.className = 'ok';
+      mensagem.textContent = `Pedido #${corpo.id} criado (${corpo.status}) — total ${real(corpo.total)}, estoque atualizado.`;
+      carrinho.clear();
+      renderCarrinho();
+      carregarProdutos(document.getElementById('busca').value.trim());
+    } else {
+      mensagem.className = 'erro';
+      mensagem.textContent = corpo.mensagem || 'Não foi possível fechar o pedido.';
+    }
+  });
+
+  let timer;
+  document.getElementById('busca').addEventListener('input', e => {
+    clearTimeout(timer);
+    timer = setTimeout(() => carregarProdutos(e.target.value.trim()), 250);
+  });
+
+  carregarProdutos();
+</script>
+</body>
+</html>
