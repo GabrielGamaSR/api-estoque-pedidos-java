@@ -1,6 +1,7 @@
 package br.com.gabrielgama.estoque.controller;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -9,9 +10,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.com.gabrielgama.estoque.domain.Produto;
+import br.com.gabrielgama.estoque.repository.PedidoRepository;
 import br.com.gabrielgama.estoque.repository.ProdutoRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -19,6 +22,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,10 +37,36 @@ class ProdutoControllerTest {
     private MockMvc mockMvc;
 
     @Autowired
+    private WebApplicationContext contexto;
+
+    @Autowired
     private ProdutoRepository repository;
 
     @Autowired
+    private PedidoRepository pedidoRepository;
+
+    @Autowired
     private ObjectMapper objectMapper;
+
+    // Escrita exige JWT: faz login como admin (credenciais padrão de dev) e
+    // passa a enviar o token em todas as requisições deste teste. Também limpa
+    // os produtos de exemplo do Flyway para as contagens partirem do zero
+    // (o rollback da transação restaura o seed ao fim de cada teste).
+    @BeforeEach
+    void autenticarELimpar() throws Exception {
+        String corpo = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"admin\",\"password\":\"admin123\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = objectMapper.readTree(corpo).get("token").asText();
+        mockMvc = MockMvcBuilders.webAppContextSetup(contexto)
+                .apply(springSecurity())
+                .defaultRequest(get("/").header("Authorization", "Bearer " + token))
+                .build();
+        pedidoRepository.deleteAll();
+        repository.deleteAll();
+    }
 
     private Produto salvar(String nome, String categoria, String preco, int estoque) {
         return repository.save(new Produto(nome, categoria, new BigDecimal(preco), estoque));
