@@ -43,12 +43,15 @@
 <body>
 <header>
   <h1>Estoque &amp; Pedidos</h1>
-  <p>API REST em Java 21 + Spring Boot: produtos, estoque e pedidos com total calculado no servidor.</p>
+  <p>API REST em Java 21 + Spring Boot: produtos, estoque e pedidos com total calculado no servidor. Leitura pública; escrita protegida por JWT.</p>
   <div class="badges">
     <span class="badge">Spring Web</span>
     <span class="badge">Spring Data JPA</span>
     <span class="badge">Bean Validation</span>
     <span class="badge">H2 / PostgreSQL</span>
+    <span class="badge">Flyway</span>
+    <span class="badge">Spring Security + JWT</span>
+    <span class="badge">OpenAPI / Swagger</span>
   </div>
 </header>
 <main>
@@ -58,6 +61,14 @@
     <div class="grade" id="grade"><p class="vazio">Carregando produtos...</p></div>
   </section>
   <aside>
+    <h2>Acesso demo</h2>
+    <p class="vazio" id="status-login">Entrando com o usuário demo...</p>
+    <div class="linha" style="margin-bottom:8px">
+      <input id="usuario" value="admin" aria-label="Usuário" style="flex:1">
+      <input id="senha" type="password" value="admin123" aria-label="Senha" style="flex:1">
+      <button id="entrar" type="button">Entrar</button>
+    </div>
+    <p class="vazio" style="margin:0 0 18px">Credenciais de demonstração (admin/admin123). Em produção, troque via ADMIN_USERNAME, ADMIN_PASSWORD e JWT_SECRET.</p>
     <h2>Seu pedido</h2>
     <ul id="itens"><li class="vazio">Nenhum item ainda. Adicione produtos ao lado.</li></ul>
     <div class="total"><span>Total</span><span id="total">R$ 0,00</span></div>
@@ -65,7 +76,7 @@
     <p id="mensagem"></p>
   </aside>
 </main>
-<footer>Endpoints em <code>/api/produtos</code> e <code>/api/pedidos</code> · saúde em <code>/actuator/health</code></footer>
+<footer>Endpoints em <code>/api/produtos</code> e <code>/api/pedidos</code> · documentação em <a href="/swagger-ui.html">/swagger-ui.html</a> · saúde em <code>/actuator/health</code></footer>
 <script>
   const grade = document.getElementById('grade');
   const listaItens = document.getElementById('itens');
@@ -73,6 +84,27 @@
   const fechar = document.getElementById('fechar');
   const mensagem = document.getElementById('mensagem');
   const carrinho = new Map();
+  let token = null;
+  const statusLogin = document.getElementById('status-login');
+
+  async function login() {
+    const resposta = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        username: document.getElementById('usuario').value.trim(),
+        password: document.getElementById('senha').value
+      })
+    });
+    if (resposta.ok) {
+      token = (await resposta.json()).token;
+      statusLogin.textContent = 'Sessão demo autenticada — token JWT ativo para fechar pedidos.';
+    } else {
+      token = null;
+      statusLogin.textContent = 'Não autenticado: confira usuário e senha para fechar pedidos.';
+    }
+  }
+  document.getElementById('entrar').addEventListener('click', login);
   const real = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   async function carregarProdutos(busca = '') {
@@ -128,9 +160,10 @@
     mensagem.textContent = '';
     mensagem.className = '';
     const itens = [...carrinho.entries()].map(([produtoId, v]) => ({ produtoId, quantidade: v.quantidade }));
+    if (!token) await login();
     const resposta = await fetch('/api/pedidos', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
       body: JSON.stringify({ itens })
     });
     const corpo = await resposta.json();
@@ -152,6 +185,7 @@
     timer = setTimeout(() => carregarProdutos(e.target.value.trim()), 250);
   });
 
+  login();
   carregarProdutos();
 </script>
 </body>
